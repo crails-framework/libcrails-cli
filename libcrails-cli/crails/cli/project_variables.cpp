@@ -30,7 +30,7 @@ void ProjectVariables::initialize()
   if (filesystem::exists(filename))
     filepath = filesystem::canonical(filename).string();
   else
-    filepath = (filesystem::path(lookup_variable_path()) / filepath).string();
+    filepath = (filesystem::path(lookup_variable_path()) / filename).string();
   Crails::read_file(filepath, configuration_contents);
   load(configuration_contents);
 }
