@@ -6,7 +6,7 @@ using namespace std;
 
 namespace Crails
 {
-  string drain_pipe(boost::asio::readable_pipe& pipe, std::size_t buffer_capacity)
+  string drain_pipe(boost::asio::readable_pipe& pipe, long buffer_capacity)
   {
     string result;
     boost::system::error_code ec;

@@ -26,7 +26,7 @@ namespace Crails
 
   struct ExecutableCommandOutput
   {
-    std::size_t buffer_capacity = -1;
+    long buffer_capacity = -1;
     std::string out, error;
     int status = -1;
     bool timed_out = false;
