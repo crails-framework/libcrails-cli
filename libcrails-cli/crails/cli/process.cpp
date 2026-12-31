@@ -1,6 +1,7 @@
 #ifndef LIBCRAILS_CLI_BOOST_PROCESS_V1
 #include "process.hpp"
 #include "drain_pipe.hpp"
+#include "feed_pipe.hpp"
 #include <crails/utils/split.hpp>
 #include <iostream>
 #include <filesystem>
@@ -140,12 +141,11 @@ namespace Crails
     if (filesystem::exists(path))
     {
       boost::asio::io_context ios;
-      boost_process::process process(
-        ios,
-        path.string(),
-        desc.arguments,
-        make_environment(desc)
-      );
+      boost::asio::writable_pipe std_in(ios);
+      boost_process::process process = desc.input
+        ? boost_process::process(ios, path.string(), desc.arguments, boost_process::process_stdio{std_in, {}, {}}, make_environment(desc))
+        : boost_process::process(ios, path.string(), desc.arguments, make_environment(desc));
+      future<void> future_in = feed_pipe(std_in, desc.input);
 
       if (desc.timeout == chrono::milliseconds::zero())
       {
@@ -184,13 +184,19 @@ namespace Crails
       string errors;
       boost::asio::io_context ios;
       boost::asio::readable_pipe std_out(ios), std_err(ios);
-      boost_process::process process(
-        ios,
-        path,
-        desc.arguments,
-        boost_process::process_stdio{nullptr, std_out, std_err},
-        make_environment(desc)
-      );
+      boost::asio::writable_pipe std_in(ios);
+      auto spawn = [&](auto&& input_binding)
+      {
+        return boost_process::process(
+          ios,
+          path,
+          desc.arguments,
+          boost_process::process_stdio{input_binding, std_out, std_err},
+          make_environment(desc)
+        );
+      };
+      boost_process::process process = desc.input ? spawn(std_in) : spawn(nullptr);
+      future<void> future_in = feed_pipe(std_in, desc.input);
       future<string> future_out = async(launch::async, &drain_pipe, ref(std_out), result.buffer_capacity);
       future<string> future_err = async(launch::async, &drain_pipe, ref(std_err), result.buffer_capacity);
 

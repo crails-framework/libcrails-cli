@@ -3,6 +3,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include <optional>
 #include <ostream>
 #include <filesystem>
 #include <system_error>
@@ -15,6 +16,7 @@ namespace Crails
     std::string path;
     std::vector<std::string> arguments;
     std::unordered_map<std::string,std::string> env;
+    std::optional<std::string> input;
     std::chrono::milliseconds timeout = std::chrono::milliseconds::zero();
     std::filesystem::path absolute_path() const;
     ExecutableCommand& operator<<(const std::string& v) { arguments.push_back(v); return *this; }

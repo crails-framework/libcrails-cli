@@ -1,5 +1,6 @@
 #ifdef LIBCRAILS_CLI_BOOST_PROCESS_V1
 #include "process.hpp"
+#include "feed_pipe.hpp"
 #include <crails/utils/split.hpp>
 #include <boost/process.hpp>
 #include <boost/version.hpp>
@@ -108,12 +109,12 @@ namespace Crails
 
     if (filesystem::exists(path))
     {
-      auto env = boost::this_process::environment();
-      boost::process::child process(
-        path.string(),
-        boost::process::args(desc.arguments),
-        make_environment(desc)
-      );
+      boost::asio::io_context ios;
+      boost::process::async_pipe std_in(ios);
+      boost::process::child process = desc.input
+        ? boost::process::child(path.string(), boost::process::args(desc.arguments), boost::process::std_in < std_in, make_environment(desc))
+        : boost::process::child(path.string(), boost::process::args(desc.arguments), make_environment(desc));
+      future<void> future_in = feed_pipe(std_in, desc.input);
 
       process.wait();
       return process.exit_code() == 0;
@@ -148,19 +149,28 @@ namespace Crails
       future<string> std_out, std_err;
       string errors;
       boost::asio::io_context ios;
-      boost::process::child process(
-        path.string(),
-        boost::process::args(desc.arguments),
-        boost::process::std_in.close(),
-        boost::process::std_out > std_out,
-        boost::process::std_err > std_err,
-        make_environment(desc),
-        ios
-      );
+      boost::process::async_pipe std_in(ios);
+      auto spawn = [&](auto input_binding)
+      {
+        return boost::process::child(
+          path.string(),
+          boost::process::args(desc.arguments),
+          input_binding,
+          boost::process::std_out > std_out,
+          boost::process::std_err > std_err,
+          make_environment(desc),
+          ios
+        );
+      };
+      boost::process::child process = desc.input
+        ? spawn(boost::process::std_in < std_in)
+        : spawn(boost::process::std_in.close());
+      future<void> future_in = feed_pipe(std_in, desc.input);
 
-      process.detach();
-      process.wait();
+      // the outputs are read while the process runs: waiting for it first would
+      // hang as soon as it writes more than a pipe holds
       ios.run();
+      process.wait();
       result.out = std_out.get();
       result.error = std_err.get();
       return process.exit_code() == 0;

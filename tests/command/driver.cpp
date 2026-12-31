@@ -1,5 +1,6 @@
 #include <crails/cli/command.hpp>
 #include <crails/cli/command_index.hpp>
+#include <crails/cli/process.hpp>
 
 #undef NDEBUG
 #include <cassert>
@@ -43,6 +44,35 @@ int main()
     index.add_command("test2", []() { return std::make_shared<TestCommand>(); });
     assert(index.initialize(4, argv) == false);
   }
+
+#ifndef _WIN32
+  // Crails::ExecutableCommand input
+  {
+    Crails::ExecutableCommand command;
+    std::string output;
+
+    command.path = "cat";
+    command.input = "secret\n";
+    assert(Crails::run_command(command, output) && output == "secret\n");
+
+    // more than a pipe holds, in both directions at once
+    command.input = std::string(4 * 1024 * 1024, 'x');
+    assert(Crails::run_command(command, output) && output == *command.input);
+
+    // a command which does not read its input
+    command.path = "true";
+    assert(Crails::run_command(command, output));
+    assert(Crails::run_command(command));
+
+    // without capture
+    command.path = "grep";
+    command << "-q" << "secret";
+    command.input = "secret\n";
+    assert(Crails::run_command(command));
+    command.input = "";
+    assert(!Crails::run_command(command));
+  }
+#endif
 
   return 0;
 }
